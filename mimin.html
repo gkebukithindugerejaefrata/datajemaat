@@ -188,6 +188,70 @@ tr:hover td{background:#f8fbff}
   .card .value{font-size:22px}
   nav button{padding:8px 10px;font-size:11px}
 }
+/* ===== PERAPIAN TAMPILAN ===== */
+body{line-height:1.45;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+header,.panel,.card,.table-wrap,.age-card{border:1px solid #e3e9ef;box-shadow:0 1px 3px #17324d0d}
+header{padding:16px 22px}
+h1{font-size:22px;letter-spacing:-.01em}
+.card{padding:14px}
+.section-title{margin:2px 2px 10px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #1976d2;outline-offset:2px}
+
+/* Panel pencarian: tinggi seragam, tombol sejajar */
+.controls{align-items:stretch}
+.controls>*{min-height:42px}
+.controls select{min-width:170px}
+button.action{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 16px;white-space:nowrap;font-family:inherit;transition:filter .15s}
+button.action:hover{filter:brightness(.93)}
+nav button{font-family:inherit;transition:background .15s}
+nav button:not(.active):hover{background:#dbe5ef}
+
+/* Tabel */
+th{font-size:12px;letter-spacing:.03em;white-space:nowrap}
+td{vertical-align:middle}
+td.empty-cell{color:#b0bec5}
+td[data-label="AKSI"]{white-space:nowrap}
+td[data-label="AKSI"] .edit-btn+.edit-btn{margin-left:6px}
+.edit-btn{padding:7px 11px;border-radius:8px}
+.edit-btn[onclick^="deleteMember"]{background:#fdecea!important;color:#c62828!important}
+.edit-btn[onclick^="deleteMember"]:hover{background:#f9d4d0!important}
+.edit-btn[onclick^="openAddMember"]{background:#e8f5e9!important;color:#2e7d32!important;margin-left:0!important}
+.edit-btn[onclick^="openAddMember"]:hover{background:#d3ecd6!important}
+
+/* Baris keluarga: judul, badge, tombol dalam satu baris rapi */
+.family-row td{padding:12px 14px}
+.family-header>div:first-child{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.family-row .badge{float:none;padding:2px 10px;border-radius:999px;background:#fff;border:1px solid #c9def3;font-size:12px;font-weight:700;white-space:nowrap}
+.family-address{flex-basis:100%}
+.pagination button{min-width:36px;font-weight:600}
+
+/* Modal: tombol simpan selalu terlihat, kartu anggota 3 kolom */
+.edit-actions{position:sticky;bottom:-20px;margin:16px -20px -20px;padding:12px 20px;background:#fff;border-top:1px solid #e8edf1}
+.edit-field label{font-size:12px}
+.member-card .edit-grid{grid-template-columns:repeat(3,1fr)}
+.member-card .edit-field:first-child{grid-column:1/-1}
+.member-card-head{font-size:13px}
+.member-remove:hover{background:#ffd9dd}
+
+@media(max-width:900px){
+  #view-all .member-row td[data-label="AKSI"]{padding-left:0;display:flex;gap:8px}
+  #view-all .member-row td[data-label="AKSI"]::before{display:none}
+  #view-all .member-row td[data-label="AKSI"] .edit-btn{flex:1;padding:10px;font-size:13px;margin-left:0}
+}
+@media(max-width:700px){
+  h1{font-size:19px}
+  header{padding:14px 16px}
+  nav{flex-wrap:nowrap;scrollbar-width:none}
+  nav::-webkit-scrollbar{display:none}
+  #search{flex:1 1 100%}
+  .controls select{flex:1 1 100%}
+  .controls .action{flex:1 1 auto}
+  .edit-actions{bottom:-15px;margin:16px -15px -15px;padding:12px 15px}
+  .member-card .edit-grid{grid-template-columns:1fr 1fr}
+}
+@keyframes flashRow{0%,35%{background:#fff0a6}100%{background:transparent}}
+.member-row.flash td{animation:flashRow 2.6s ease-out 1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -196,7 +260,7 @@ tr:hover td{background:#f8fbff}
 <div class="login-overlay" id="loginOverlay">
   <div class="login-card" id="loginCard">
     <div class="login-header">
-      <h2>🔐 Akses Data Jemaat</h2>
+      <h2>🔐 SUPERADMIN</h2>
       <p>Silakan masukkan kredensial Anda</p>
     </div>
     <form class="login-form" id="loginForm" onsubmit="return false;">
@@ -234,7 +298,7 @@ tr:hover td{background:#f8fbff}
 <header>
   <div>
     <h1>📋 Data Jemaat GKE Bukit Hindu</h1>
-    <div class="subtitle">• Dashboard data jemaat •</div>
+    <div class="subtitle">Dashboard data jemaat</div>
   </div>
   <button class="logout-btn" onclick="logoutUser()">🚪 Logout</button>
 </header>
@@ -256,7 +320,7 @@ tr:hover td{background:#f8fbff}
       <input id="search" placeholder="Cari nama, no registrasi, alamat..." autocomplete="off">
       <select id="lpFilter" aria-label="Filter Lingkungan Pelayanan"><option value="">Semua LP</option></select>
       <button class="action secondary" onclick="resetFilters()">Reset</button>
-      <button class="action" onclick="loadAllData()">🔄 Refresh</button>
+      <button class="action" onclick="loadAllData(true)">🔄 Refresh</button>
       <button class="action" style="background:#2e7d32" onclick="openAddFamily()">➕ Tambah Keluarga</button>
     </div>
     <div id="status" class="status"></div>
@@ -352,7 +416,7 @@ tr:hover td{background:#f8fbff}
 "use strict";
 
 // Tempel URL Web App Apps Script (berakhiran /exec) di sini
-const SHEETS_URL="https://script.google.com/macros/s/AKfycby4wqzcCyRBI53Nuq43j1r8ah-SlDKy8kbuSLn0FE-kDv52sR-VUxy6mOk3wKPcfOr4/exec";
+const SHEETS_URL="PASTE_URL_APPS_SCRIPT_DI_SINI";
 
 async function sheetsCall(body){
   if(!SHEETS_URL||SHEETS_URL.startsWith("PASTE"))throw new Error("SHEETS_URL belum diisi di mimin.html");
@@ -398,6 +462,7 @@ const SESSION_START_KEY = 'sessionStartTime';
 let allData = [];
 let filtered = [];
 let page = 1;
+let flashIds = new Set();
 const PER_PAGE = 25;
 let currentView = 'all';
 let cooldownInterval = null;
@@ -744,19 +809,34 @@ window.addEventListener('load', () => {
 });
 
 // ============= DATABASE FUNCTIONS =============
-async function loadAllData(){
+async function loadAllData(keep=false,focusIds=null){
+  const savedY=window.scrollY;
   showStatus("Memuat seluruh data jemaat...","loading");
   allData=[];
   try{
     const {data,error}=await db.from("jemaat").select("*");
     if(error)throw error;
     allData.push(...(data||[]));
-    filtered=[...allData];
-    page=1;
-    updateStats();
     updateLPFilter();
     populateMonthSelects();
-    renderAll();
+    if(keep){
+      // Pertahankan pencarian, filter LP, halaman, dan posisi scroll; sorot baris yang berubah
+      const ids=new Set((focusIds||[]).map(String));
+      if(ids.size){
+        const q=$("search").value.toLowerCase().trim(),lp=$("lpFilter").value;
+        const visible=allData.some(r=>ids.has(String(r.id))&&(!q||Object.values(r).some(v=>String(v??"").toLowerCase().includes(q)))&&(!lp||String(r.ling_pel??"").trim()===lp));
+        if(!visible){$("search").value="";$("lpFilter").value="";}
+      }
+      flashIds=ids;
+      runFilters(true);
+      flashIds=new Set();
+      if(!ids.size)window.scrollTo(0,savedY);
+    }else{
+      filtered=[...allData];
+      page=1;
+      updateStats();
+      renderAll();
+    }
     showStatus("Berhasil memuat "+allData.length.toLocaleString("id-ID")+" data.","success");
   }catch(e){
     console.error(e);
@@ -784,7 +864,8 @@ function updateStats(sourceData=allData){
   $("ageGroups").innerHTML=ageGroups.map((g,i)=>`<div class="age-card"><div class="age-label">${g.label}</div><div class="age-value">${ageCounts[i]} jiwa</div></div>`).join("");
 }
 
-function applyFilters(){
+function applyFilters(){runFilters(false);}
+function runFilters(keepPage){
   const q=$("search").value.toLowerCase().trim();
   const lp=$("lpFilter").value;
   filtered=allData.filter(row=>{
@@ -792,7 +873,7 @@ function applyFilters(){
     const okLP=!lp||String(row.ling_pel??"").trim()===lp;
     return okQ&&okLP;
   });
-  page=1;
+  if(!keepPage)page=1;
   updateStats(filtered);
   renderAll();
 }
@@ -808,10 +889,10 @@ function renderAll(){
   const pages=[];let current=[];let count=0;
   familyGroups.forEach(group=>{if(current.length && count+group.length>PER_PAGE){pages.push(current);current=[];count=0;}current.push(group);count+=group.length;});
   if(current.length)pages.push(current);
-  const totalPages=pages.length;if(page>totalPages)page=totalPages;
+  const totalPages=pages.length;if(flashIds.size){const fi=pages.findIndex(pg=>pg.some(g=>g.some(r=>flashIds.has(String(r.id)))));if(fi>=0)page=fi+1;}if(page>totalPages)page=totalPages;
   const groupsForPage=pages[page-1]||[];let htmlRows="";
-  groupsForPage.forEach(members=>{const family=familyKey(members[0]);const kepalaKeluarga=members.find(r=>String(r.status??"").trim().toUpperCase()==="KK"||String(r.status??"").trim()==="Kepala Keluarga");const namaKepalaKeluarga=kepalaKeluarga?String(kepalaKeluarga.nama??"").trim():"";const phone=getFamilyPhone(members);const phoneClean=cleanPhone(phone);const addressMember=members.find(r=>String(r.alamat??"").trim()!=="");const familyAddress=addressMember?String(addressMember.alamat).trim():"";let phoneHtml="";if(phone){phoneHtml=`<div class="family-phone"><a href="tel:${esc(phoneClean)}" class="phone-btn"><i class="fa-solid fa-phone"></i></a><a href="https://wa.me/${esc(phoneClean)}" target="_blank" rel="noopener" class="wa-btn"><i class="fa-brands fa-whatsapp"></i></a></div>`;}htmlRows+=`<tr class="family-row"><td colspan="${displayHeaders.length+1}"><div class="family-header"><div><strong>👨‍👩‍👧‍👦 Keluarga${namaKepalaKeluarga?` (${esc(namaKepalaKeluarga)})`:" "} / No. Registrasi: ${esc(family)}</strong><span class="badge">Anggota: ${members.length}</span>${(rg=>rg?'<button class="edit-btn" style="margin-left:10px;background:#2e7d32" type="button" data-reg="'+esc(rg)+'" onclick="openAddMember(this.dataset.reg)">➕ Anggota</button>':"")(String(members[0].no_reg??"").trim())}</div>${phoneHtml}${familyAddress?`<div class="family-address">📍 ${esc(familyAddress)}</div>`:""}</div></td></tr>`;members.forEach(r=>{htmlRows+=`<tr class="member-row">${displayHeaders.map(h=>{const v=r[h];const empty=v==null||String(v).trim()===""||v==="0000-00-00";const label=labels[h]||h;const display=empty?"-":(h.includes("tgl_")?dateID(v):v);return `<td data-label="${esc(label)}"${empty?' class="empty-cell"':''}>${esc(display)}</td>`;}).join("")}<td data-label="AKSI"><button class="edit-btn" type="button" onclick="openEditById(${JSON.stringify(r.id)})">✏️ Edit</button> <button class="edit-btn" style="background:#c62828" type="button" onclick="deleteMember(${JSON.stringify(r.id)})">🗑️ Hapus</button></td></tr>`;});});
-  $("tbody").innerHTML=htmlRows;renderPagination(totalPages);
+  groupsForPage.forEach(members=>{const family=familyKey(members[0]);const kepalaKeluarga=members.find(r=>String(r.status??"").trim().toUpperCase()==="KK"||String(r.status??"").trim()==="Kepala Keluarga");const namaKepalaKeluarga=kepalaKeluarga?String(kepalaKeluarga.nama??"").trim():"";const phone=getFamilyPhone(members);const phoneClean=cleanPhone(phone);const addressMember=members.find(r=>String(r.alamat??"").trim()!=="");const familyAddress=addressMember?String(addressMember.alamat).trim():"";let phoneHtml="";if(phone){phoneHtml=`<div class="family-phone"><a href="tel:${esc(phoneClean)}" class="phone-btn"><i class="fa-solid fa-phone"></i></a><a href="https://wa.me/${esc(phoneClean)}" target="_blank" rel="noopener" class="wa-btn"><i class="fa-brands fa-whatsapp"></i></a></div>`;}htmlRows+=`<tr class="family-row"><td colspan="${displayHeaders.length+1}"><div class="family-header"><div><strong>👨‍👩‍👧‍👦 Keluarga${namaKepalaKeluarga?` (${esc(namaKepalaKeluarga)})`:" "} / No. Registrasi: ${esc(family)}</strong><span class="badge">Anggota: ${members.length}</span>${(rg=>rg?'<button class="edit-btn" style="margin-left:10px;background:#2e7d32" type="button" data-reg="'+esc(rg)+'" onclick="openAddMember(this.dataset.reg)">➕ Anggota</button>':"")(String(members[0].no_reg??"").trim())}</div>${phoneHtml}${familyAddress?`<div class="family-address">📍 ${esc(familyAddress)}</div>`:""}</div></td></tr>`;members.forEach(r=>{htmlRows+=`<tr class="member-row${flashIds.has(String(r.id))?" flash":""}">${displayHeaders.map(h=>{const v=r[h];const empty=v==null||String(v).trim()===""||v==="0000-00-00";const label=labels[h]||h;const display=empty?"-":(h.includes("tgl_")?dateID(v):v);return `<td data-label="${esc(label)}"${empty?' class="empty-cell"':''}>${esc(display)}</td>`;}).join("")}<td data-label="AKSI"><button class="edit-btn" type="button" onclick="openEditById(${JSON.stringify(r.id)})">✏️ Edit</button> <button class="edit-btn" style="background:#c62828" type="button" onclick="deleteMember(${JSON.stringify(r.id)})">🗑️ Hapus</button></td></tr>`;});});
+  $("tbody").innerHTML=htmlRows;renderPagination(totalPages);const fr=document.querySelector("#tbody .flash");if(fr)fr.scrollIntoView({block:"center",behavior:"smooth"});
 }
 
 function renderPagination(total){
@@ -957,7 +1038,7 @@ window.saveEdit=async function(e){
   const payload={};
   editFields.forEach(([k,_,t])=>{let val=$("edit_"+k).value.trim()||null;if(t==='date'&&val){const d=dateObj(val);if(d){val=dateToISO(d);}}payload[k]=val;});
   btn.disabled=true;btn.textContent='⏳ Menyimpan...';errorEl.classList.remove('show');successEl.classList.remove('show');
-  try{const {data,error}=await db.from('jemaat').update(payload).eq('id',id).select();if(error){console.error("Supabase error:",error);throw new Error(error.message||'Gagal menyimpan data');}successEl.textContent='✓ Data berhasil disimpan ke Google Sheets!';successEl.classList.add('show');setTimeout(()=>{closeEdit();loadAllData();},1500);}catch(x){console.error("Error:",x);errorEl.textContent='❌ Gagal menyimpan: '+(x?.message||String(x));errorEl.classList.add('show');}finally{btn.disabled=false;btn.textContent='💾 Simpan';}
+  try{const {data,error}=await db.from('jemaat').update(payload).eq('id',id).select();if(error){console.error("Supabase error:",error);throw new Error(error.message||'Gagal menyimpan data');}successEl.textContent='✓ Data berhasil disimpan ke Google Sheets!';successEl.classList.add('show');setTimeout(()=>{closeEdit();loadAllData(true,[id]);},1500);}catch(x){console.error("Error:",x);errorEl.textContent='❌ Gagal menyimpan: '+(x?.message||String(x));errorEl.classList.add('show');}finally{btn.disabled=false;btn.textContent='💾 Simpan';}
   return false;
 };
 
@@ -1023,7 +1104,7 @@ window.deleteMember=async function(id){
     const {data,error}=await db.from('jemaat').delete().eq('id',id).select();
     if(error)throw error;
     if(!data||!data.length)throw new Error('Tidak ada data yang terhapus. Periksa apakah data masih ada di Google Sheets.');
-    await loadAllData();
+    await loadAllData(true);
     showStatus('✓ "'+nm+'" berhasil dihapus.','success');
   }catch(x){console.error(x);showStatus('Gagal menghapus: '+(x?.message||String(x)),'error');}
 };
@@ -1049,10 +1130,10 @@ window.saveFamily=async function(e){
   if(kkNew+kkOld!==1)return showErr(addMode?'Keluarga ini sudah punya KK, atau belum ada KK. Pastikan hanya ada satu KK per keluarga':'Harus ada tepat satu Kepala Keluarga (KK)');
   btn.disabled=true;btn.textContent='⏳ Menyimpan...';
   try{
-    const {error}=await db.from('jemaat').insert(rows);
+    const {data:ins,error}=await db.from('jemaat').insert(rows);
     if(error)throw error;
     ok.textContent='✓ '+(addMode?'Anggota baru':'Keluarga baru')+' ('+rows.length+' orang) berhasil disimpan!';ok.classList.add('show');
-    setTimeout(()=>{closeAddFamily();loadAllData();},1200);
+    setTimeout(()=>{closeAddFamily();loadAllData(true,(ins||[]).map(r=>r.id));},1200);
   }catch(x){console.error(x);err.textContent='❌ Gagal menyimpan: '+(x?.message||String(x));err.classList.add('show');}
   finally{btn.disabled=false;btn.textContent='💾 Simpan Keluarga';}
   return false;
