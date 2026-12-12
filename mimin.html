@@ -104,6 +104,12 @@ tr:hover td{background:#f8fbff}
 .edit-success{background:#e8f5e9;color:#2e7d32;border-left-color:#2e7d32}
 .edit-error.show,.edit-success.show{display:block}
 
+.member-card{border:1px solid #dbe7f1;border-radius:12px;padding:12px;margin-top:10px;background:#f9fcff}
+.member-card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;font-weight:800;color:#17324d}
+.member-remove{border:0;background:#ffebee;color:#c62828;border-radius:7px;padding:5px 9px;cursor:pointer;font-weight:700;font-size:12px}
+.edit-field select{width:100%;padding:10px;border:1px solid #ccd6df;border-radius:9px;font-size:13px;font-family:inherit}
+.add-sub{font-size:13px;font-weight:800;color:#17324d;margin:14px 0 4px}
+
 /* LOGIN STYLES */
 .login-overlay{position:fixed;inset:0;background:#c6c6c6c7;display:flex;align-items:center;justify-content:center;z-index:10000;padding:16px;backdrop-filter:blur(10px)}
 .login-overlay.hidden{display:none}
@@ -251,6 +257,7 @@ tr:hover td{background:#f8fbff}
       <select id="lpFilter" aria-label="Filter Lingkungan Pelayanan"><option value="">Semua LP</option></select>
       <button class="action secondary" onclick="resetFilters()">Reset</button>
       <button class="action" onclick="loadAllData()">🔄 Refresh</button>
+      <button class="action" style="background:#2e7d32" onclick="openAddFamily()">➕ Tambah Keluarga</button>
     </div>
     <div id="status" class="status"></div>
   </div>
@@ -297,7 +304,7 @@ tr:hover td{background:#f8fbff}
     <form id="editForm" onsubmit="return saveEdit(event)">
       <input type="hidden" id="editId">
       <div class="edit-grid" id="editFields"></div>
-      <div class="edit-note">Perubahan akan disimpan langsung ke database Supabase.</div>
+      <div class="edit-note">Perubahan akan disimpan langsung ke Google Sheets.</div>
       <div class="edit-success" id="editSuccess"></div>
       <div class="edit-error" id="editError"></div>
       <div class="edit-actions">
@@ -308,16 +315,80 @@ tr:hover td{background:#f8fbff}
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- ADD FAMILY MODAL -->
+<div class="edit-modal" id="addModal">
+  <div class="edit-card">
+    <div class="edit-head">
+      <h2 id="addTitle">➕ Tambah Keluarga Baru</h2>
+      <button class="edit-close" type="button" onclick="closeAddFamily()">×</button>
+    </div>
+    <form id="addForm" onsubmit="return saveFamily(event)">
+      <div id="addFamilySec">
+      <div class="add-sub">Data Keluarga</div>
+      <div class="edit-grid">
+        <div class="edit-field"><label for="af_no_reg">No. Registrasi</label><input id="af_no_reg" type="text" required></div>
+        <div class="edit-field"><label for="af_ling_pel">Lingkungan Pelayanan</label><input id="af_ling_pel" type="text" list="af_lp_list"><datalist id="af_lp_list"></datalist></div>
+        <div class="edit-field"><label for="af_alamat">Alamat</label><input id="af_alamat" type="text"></div>
+        <div class="edit-field"><label for="af_no_telp">No. Telepon (KK)</label><input id="af_no_telp" type="tel"></div>
+      </div>
+      </div>
+      <div class="add-sub">Anggota Keluarga</div>
+      <datalist id="af_status_list"><option value="KK"><option value="IST"><option value="AK"></datalist>
+      <div id="addMembers"></div>
+      <button type="button" class="action secondary" style="margin-top:10px" onclick="addMemberRow()">➕ Tambah Anggota</button>
+      <div class="edit-note">Alamat dan LP berlaku untuk semua anggota. No. Telepon dipakai KK. Tempat/Tanggal Nikah diisi per anggota. Disimpan langsung ke Google Sheets.</div>
+      <div class="edit-success" id="addSuccess"></div>
+      <div class="edit-error" id="addError"></div>
+      <div class="edit-actions">
+        <button type="button" class="edit-cancel" onclick="closeAddFamily()">Batal</button>
+        <button type="submit" class="edit-save" id="addSaveBtn">💾 Simpan Keluarga</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
 (function(){
 "use strict";
 
-const SUPABASE_URL="https://gpgjgplqsvyexumoljyo.supabase.co";
-const SUPABASE_KEY="sb_publishable_JaVgg3CuVmI9SczGkoaRZQ_EaYoV9z9";
-const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+// Tempel URL Web App Apps Script (berakhiran /exec) di sini
+const SHEETS_URL="https://script.google.com/macros/s/AKfycby4wqzcCyRBI53Nuq43j1r8ah-SlDKy8kbuSLn0FE-kDv52sR-VUxy6mOk3wKPcfOr4/exec";
 
-const correctPassword = "mimin12345";
+async function sheetsCall(body){
+  if(!SHEETS_URL||SHEETS_URL.startsWith("PASTE"))throw new Error("SHEETS_URL belum diisi di mimin.html");
+  const res=await fetch(SHEETS_URL,{method:"POST",body:JSON.stringify({...body,pw:body.pw??(sessionStorage.getItem("mimin_pw")||"")})});
+  const out=await res.json();
+  if(out.error)throw new Error(out.error==="unauthorized"?"Sesi tidak valid, silakan login ulang":out.error);
+  return out;
+}
+// Login dicek di server (Apps Script). true = berhasil, false = password salah, string = pesan error koneksi
+async function sheetsLogin(pw){
+  try{await sheetsCall({action:"login",pw});sessionStorage.setItem("mimin_pw",pw);return true;}
+  catch(e){return /unauthorized|Sesi tidak valid/.test(e.message)?false:e.message;}
+}
+// Pengganti klien Supabase: dukung from().select/insert/update/delete().eq() yang dipakai aplikasi
+const db={from(){
+  const q={op:"select",eq:null,payload:null};
+  const run=async()=>{
+    try{
+      let o;
+      if(q.op==="select")o=await sheetsCall({action:"list"});
+      else if(q.op==="insert")o=await sheetsCall({action:"insert",rows:q.payload});
+      else if(q.op==="update")o=await sheetsCall({action:"update",id:q.eq,values:q.payload});
+      else o=await sheetsCall({action:"delete",id:q.eq});
+      return {data:o.rows||[],error:null};
+    }catch(e){return {data:null,error:e};}
+  };
+  const b={
+    select(){return b;},
+    insert(r){q.op="insert";q.payload=Array.isArray(r)?r:[r];return b;},
+    update(v){q.op="update";q.payload=v;return b;},
+    delete(){q.op="delete";return b;},
+    eq(c,v){q.eq=v;return b;},
+    then(res,rej){return run().then(res,rej);}
+  };
+  return b;
+}};
 const COOLDOWN_DURATION = 30;
 const SESSION_TIMEOUT = 30 * 60 * 1000;
 const WARNING_TIME = 2 * 60 * 1000;
@@ -520,6 +591,7 @@ function getRemainingSessionTime(){
 
 function logoutUser(){
   sessionStorage.removeItem('loginSuccess');
+  sessionStorage.removeItem('mimin_pw');
   sessionStorage.removeItem(SESSION_START_KEY);
   loginOverlay.classList.remove('hidden');
   sessionTimeoutWarning.classList.remove('show');
@@ -592,7 +664,7 @@ function startCooldown(){
   }, 1000);
 }
 
-form.addEventListener('submit', (e) => {
+form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const username = usernameInput.value.trim();
   const password = passwordInput.value;
@@ -610,10 +682,13 @@ form.addEventListener('submit', (e) => {
     errorMessage.classList.add('show');
     return;
   }
-  if(password !== correctPassword){
-    errorMessage.textContent = 'Username atau password salah';
+  loginBtn.disabled = true;
+  const loginRes = await sheetsLogin(password);
+  loginBtn.disabled = false;
+  if(loginRes !== true){
+    errorMessage.textContent = loginRes === false ? 'Username atau password salah' : 'Tidak bisa terhubung ke Google Sheets: ' + loginRes;
     errorMessage.classList.add('show');
-    startCooldown();
+    if(loginRes === false) startCooldown();
     return;
   }
   successMessage.classList.add('show');
@@ -672,17 +747,10 @@ window.addEventListener('load', () => {
 async function loadAllData(){
   showStatus("Memuat seluruh data jemaat...","loading");
   allData=[];
-  let from=0,batch=1000;
   try{
-    while(true){
-      const {data,error}=await db.from("jemaat").select("*").order("id",{ascending:true}).range(from,from+batch-1);
-      if(error)throw error;
-      const rows=data||[];
-      allData.push(...rows);
-      showStatus("Memuat data... "+allData.length+" data","loading");
-      if(rows.length<batch)break;
-      from+=batch;
-    }
+    const {data,error}=await db.from("jemaat").select("*");
+    if(error)throw error;
+    allData.push(...(data||[]));
     filtered=[...allData];
     page=1;
     updateStats();
@@ -742,7 +810,7 @@ function renderAll(){
   if(current.length)pages.push(current);
   const totalPages=pages.length;if(page>totalPages)page=totalPages;
   const groupsForPage=pages[page-1]||[];let htmlRows="";
-  groupsForPage.forEach(members=>{const family=familyKey(members[0]);const kepalaKeluarga=members.find(r=>String(r.status??"").trim().toUpperCase()==="KK"||String(r.status??"").trim()==="Kepala Keluarga");const namaKepalaKeluarga=kepalaKeluarga?String(kepalaKeluarga.nama??"").trim():"";const phone=getFamilyPhone(members);const phoneClean=cleanPhone(phone);const addressMember=members.find(r=>String(r.alamat??"").trim()!=="");const familyAddress=addressMember?String(addressMember.alamat).trim():"";let phoneHtml="";if(phone){phoneHtml=`<div class="family-phone"><a href="tel:${esc(phoneClean)}" class="phone-btn"><i class="fa-solid fa-phone"></i></a><a href="https://wa.me/${esc(phoneClean)}" target="_blank" rel="noopener" class="wa-btn"><i class="fa-brands fa-whatsapp"></i></a></div>`;}htmlRows+=`<tr class="family-row"><td colspan="${displayHeaders.length+1}"><div class="family-header"><div><strong>👨‍👩‍👧‍👦 Keluarga${namaKepalaKeluarga?` (${esc(namaKepalaKeluarga)})`:" "} / No. Registrasi: ${esc(family)}</strong><span class="badge">Anggota: ${members.length}</span></div>${phoneHtml}${familyAddress?`<div class="family-address">📍 ${esc(familyAddress)}</div>`:""}</div></td></tr>`;members.forEach(r=>{htmlRows+=`<tr class="member-row">${displayHeaders.map(h=>{const v=r[h];const empty=v==null||String(v).trim()===""||v==="0000-00-00";const label=labels[h]||h;const display=empty?"-":(h.includes("tgl_")?dateID(v):v);return `<td data-label="${esc(label)}"${empty?' class="empty-cell"':''}>${esc(display)}</td>`;}).join("")}<td data-label="AKSI"><button class="edit-btn" type="button" onclick="openEditById(${JSON.stringify(r.id)})">✏️ Edit</button></td></tr>`;});});
+  groupsForPage.forEach(members=>{const family=familyKey(members[0]);const kepalaKeluarga=members.find(r=>String(r.status??"").trim().toUpperCase()==="KK"||String(r.status??"").trim()==="Kepala Keluarga");const namaKepalaKeluarga=kepalaKeluarga?String(kepalaKeluarga.nama??"").trim():"";const phone=getFamilyPhone(members);const phoneClean=cleanPhone(phone);const addressMember=members.find(r=>String(r.alamat??"").trim()!=="");const familyAddress=addressMember?String(addressMember.alamat).trim():"";let phoneHtml="";if(phone){phoneHtml=`<div class="family-phone"><a href="tel:${esc(phoneClean)}" class="phone-btn"><i class="fa-solid fa-phone"></i></a><a href="https://wa.me/${esc(phoneClean)}" target="_blank" rel="noopener" class="wa-btn"><i class="fa-brands fa-whatsapp"></i></a></div>`;}htmlRows+=`<tr class="family-row"><td colspan="${displayHeaders.length+1}"><div class="family-header"><div><strong>👨‍👩‍👧‍👦 Keluarga${namaKepalaKeluarga?` (${esc(namaKepalaKeluarga)})`:" "} / No. Registrasi: ${esc(family)}</strong><span class="badge">Anggota: ${members.length}</span>${(rg=>rg?'<button class="edit-btn" style="margin-left:10px;background:#2e7d32" type="button" data-reg="'+esc(rg)+'" onclick="openAddMember(this.dataset.reg)">➕ Anggota</button>':"")(String(members[0].no_reg??"").trim())}</div>${phoneHtml}${familyAddress?`<div class="family-address">📍 ${esc(familyAddress)}</div>`:""}</div></td></tr>`;members.forEach(r=>{htmlRows+=`<tr class="member-row">${displayHeaders.map(h=>{const v=r[h];const empty=v==null||String(v).trim()===""||v==="0000-00-00";const label=labels[h]||h;const display=empty?"-":(h.includes("tgl_")?dateID(v):v);return `<td data-label="${esc(label)}"${empty?' class="empty-cell"':''}>${esc(display)}</td>`;}).join("")}<td data-label="AKSI"><button class="edit-btn" type="button" onclick="openEditById(${JSON.stringify(r.id)})">✏️ Edit</button> <button class="edit-btn" style="background:#c62828" type="button" onclick="deleteMember(${JSON.stringify(r.id)})">🗑️ Hapus</button></td></tr>`;});});
   $("tbody").innerHTML=htmlRows;renderPagination(totalPages);
 }
 
@@ -889,11 +957,107 @@ window.saveEdit=async function(e){
   const payload={};
   editFields.forEach(([k,_,t])=>{let val=$("edit_"+k).value.trim()||null;if(t==='date'&&val){const d=dateObj(val);if(d){val=dateToISO(d);}}payload[k]=val;});
   btn.disabled=true;btn.textContent='⏳ Menyimpan...';errorEl.classList.remove('show');successEl.classList.remove('show');
-  try{const {data,error}=await db.from('jemaat').update(payload).eq('id',id).select();if(error){console.error("Supabase error:",error);throw new Error(error.message||'Gagal menyimpan data');}successEl.textContent='✓ Data berhasil disimpan ke Supabase!';successEl.classList.add('show');setTimeout(()=>{closeEdit();loadAllData();},1500);}catch(x){console.error("Error:",x);errorEl.textContent='❌ Gagal menyimpan: '+(x?.message||String(x));errorEl.classList.add('show');}finally{btn.disabled=false;btn.textContent='💾 Simpan';}
+  try{const {data,error}=await db.from('jemaat').update(payload).eq('id',id).select();if(error){console.error("Supabase error:",error);throw new Error(error.message||'Gagal menyimpan data');}successEl.textContent='✓ Data berhasil disimpan ke Google Sheets!';successEl.classList.add('show');setTimeout(()=>{closeEdit();loadAllData();},1500);}catch(x){console.error("Error:",x);errorEl.textContent='❌ Gagal menyimpan: '+(x?.message||String(x));errorEl.classList.add('show');}finally{btn.disabled=false;btn.textContent='💾 Simpan';}
   return false;
 };
 
 $("editModal").addEventListener('click',e=>{if(e.target===$("editModal"))closeEdit();});
+
+// ============= ADD FAMILY =============
+function memberRowHtml(n,isFirst){
+  const f=(k,l,t,x='')=>`<div class="edit-field"><label>${l}</label><input data-k="${k}" type="${t}" ${x}></div>`;
+  const rm=isFirst?'':`<button type="button" class="member-remove" onclick="this.closest('.member-card').remove();renumberMembers()">Hapus</button>`;
+  return `<div class="member-card"><div class="member-card-head"><span>Anggota <span class="mn">${n}</span></span>${rm}</div><div class="edit-grid">`
+    +f('nama','Nama','text','required')
+    +`<div class="edit-field"><label>JK</label><select data-k="jk" required><option value="">Pilih</option><option>L</option><option>P</option></select></div>`
+    +`<div class="edit-field"><label>Status</label><input data-k="status" type="text" list="af_status_list" placeholder="mis. KK, IST, AK" value="${isFirst?'KK':''}" required></div>`
+    +f('tpt_lhr','Tempat Lahir','text')+f('tgl_lhr','Tanggal Lahir','date')
+    +f('tpt_nkh','Tempat Nikah','text')+f('tgl_nkh','Tanggal Nikah','date')
+    +`</div></div>`;
+}
+window.renumberMembers=function(){document.querySelectorAll('#addMembers .mn').forEach((e,i)=>e.textContent=i+1);};
+window.addMemberRow=function(){const box=$('addMembers');box.insertAdjacentHTML('beforeend',memberRowHtml(box.children.length+1,box.children.length===0));};
+function nextNoReg(){
+  const nums=allData.map(r=>String(r.no_reg??'').trim()).filter(v=>/^\d+$/.test(v));
+  if(!nums.length)return '';
+  const max=nums.reduce((m,v)=>Math.max(m,Number(v)),0);
+  const len=Math.max(...nums.map(v=>v.length));
+  return String(max+1).padStart(len,'0');
+}
+let addMode=null;
+window.openAddFamily=function(){
+  addMode=null;$('addTitle').textContent='➕ Tambah Keluarga Baru';$('addFamilySec').style.display='';
+  $('addForm').reset();
+  $('addMembers').innerHTML='';addMemberRow();
+  $('af_no_reg').value=nextNoReg();
+  $('af_lp_list').innerHTML=[...new Set(allData.map(r=>String(r.ling_pel??'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id')).map(v=>`<option value="${esc(v)}">`).join('');
+  $('addError').classList.remove('show');$('addSuccess').classList.remove('show');
+  $('addModal').classList.add('show');
+};
+window.closeAddFamily=function(){$('addModal').classList.remove('show');};
+window.openAddMember=function(reg){
+  const fam=allData.filter(r=>String(r.no_reg??'').trim()===reg);
+  if(!fam.length)return;
+  openAddFamily();
+  addMode=reg;
+  $('addTitle').textContent='➕ Tambah Anggota — No. Reg '+reg;
+  $('addFamilySec').style.display='none';
+  $('af_no_reg').value=reg;
+  $('af_alamat').value=(fam.find(r=>String(r.alamat??'').trim())||{}).alamat||'';
+  $('af_ling_pel').value=(fam.find(r=>String(r.ling_pel??'').trim())||{}).ling_pel||'';
+  $('addMembers').innerHTML='';addMemberRow();
+  const st=$('addMembers').querySelector('[data-k="status"]');if(st)st.value='';
+};
+window.deleteMember=async function(id){
+  const row=allData.find(r=>String(r.id)===String(id));
+  if(!row)return;
+  const nm=row.nama||'-';
+  const reg=String(row.no_reg??'').trim();
+  const isKK=String(row.status??'').trim().toUpperCase()==='KK';
+  const others=reg?allData.filter(r=>String(r.no_reg??'').trim()===reg&&String(r.id)!==String(id)).length:0;
+  let msg='Hapus "'+nm+'" dari data jemaat?\nTindakan ini permanen.';
+  if(isKK&&others>0)msg+='\n\nPERHATIAN: ini adalah KK dan keluarganya masih punya '+others+' anggota lain.';
+  if(!confirm(msg))return;
+  showStatus('Menghapus data...','loading');
+  try{
+    const {data,error}=await db.from('jemaat').delete().eq('id',id).select();
+    if(error)throw error;
+    if(!data||!data.length)throw new Error('Tidak ada data yang terhapus. Periksa apakah data masih ada di Google Sheets.');
+    await loadAllData();
+    showStatus('✓ "'+nm+'" berhasil dihapus.','success');
+  }catch(x){console.error(x);showStatus('Gagal menghapus: '+(x?.message||String(x)),'error');}
+};
+window.saveFamily=async function(e){
+  e.preventDefault();
+  const err=$('addError'),ok=$('addSuccess'),btn=$('addSaveBtn');
+  const showErr=m=>{err.textContent='❌ '+m;err.classList.add('show');return false;};
+  err.classList.remove('show');ok.classList.remove('show');
+  const v=id=>$(id).value.trim()||null;
+  const noReg=v('af_no_reg');
+  if(!noReg)return showErr('No. Registrasi wajib diisi');
+  if(!addMode&&allData.some(r=>String(r.no_reg??'').trim()===noReg))return showErr('No. Registrasi '+noReg+' sudah dipakai keluarga lain');
+  const fam={no_reg:noReg,alamat:v('af_alamat'),ling_pel:v('af_ling_pel')};
+  const telp=v('af_no_telp');
+  const rows=[...document.querySelectorAll('#addMembers .member-card')].map(card=>{
+    const m={};card.querySelectorAll('[data-k]').forEach(el=>{m[el.dataset.k]=el.value.trim()||null;});
+    const st=(m.status||'').toUpperCase();
+    return {...fam,...m,no_telp:st==='KK'?telp:null};
+  });
+  if(!rows.length)return showErr('Tambahkan minimal satu anggota');
+  const kkNew=rows.filter(r=>(r.status||'').toUpperCase()==='KK').length;
+  const kkOld=addMode?allData.filter(r=>String(r.no_reg??'').trim()===noReg&&String(r.status??'').trim().toUpperCase()==='KK').length:0;
+  if(kkNew+kkOld!==1)return showErr(addMode?'Keluarga ini sudah punya KK, atau belum ada KK. Pastikan hanya ada satu KK per keluarga':'Harus ada tepat satu Kepala Keluarga (KK)');
+  btn.disabled=true;btn.textContent='⏳ Menyimpan...';
+  try{
+    const {error}=await db.from('jemaat').insert(rows);
+    if(error)throw error;
+    ok.textContent='✓ '+(addMode?'Anggota baru':'Keluarga baru')+' ('+rows.length+' orang) berhasil disimpan!';ok.classList.add('show');
+    setTimeout(()=>{closeAddFamily();loadAllData();},1200);
+  }catch(x){console.error(x);err.textContent='❌ Gagal menyimpan: '+(x?.message||String(x));err.classList.add('show');}
+  finally{btn.disabled=false;btn.textContent='💾 Simpan Keluarga';}
+  return false;
+};
+$('addModal').addEventListener('click',e=>{if(e.target===$('addModal'))closeAddFamily();});
 
 // Expose to global scope for inline onclick handlers
 window.logoutUser = logoutUser;
